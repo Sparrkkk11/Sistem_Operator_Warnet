@@ -13,7 +13,7 @@ typedef enum {
 
 typedef enum {
     VIEW_PC_TERISI = 0,
-    VIEW_HASI_CARI = 1,
+    VIEW_HASIL_CARI = 1,
     VIEW_SEMUA_PC = 2
 } ViewMode;
 

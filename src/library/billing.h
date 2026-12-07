@@ -4,5 +4,10 @@
 #include "models.h"
 
 void initDataPC(SesiPC pc[], int jumlah);
+int checkInPC(SesiPC pc[], int no_pc, char nama[], int paket_jam);
+int checkOutPC(SesiPC pc[], int no_pc);
+int tambahWaktuPC(SesiPC pc[], int no_pc, int tambahan_jam);
+void updateSiklusWaktu(SesiPC pc[], int jumlah, int tambah_menit);
+void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *kosong, int *hampir_habis, int *pendapatan);
 
 #endif
