@@ -1,6 +1,18 @@
 #include "algorithm.h"
 #include "models.h"
+#include <ctype.h>
 #include <string.h>
+
+static int caseInsensitive(const char *a, const char *b) {
+    while (*a && *b) {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) {
+            return 0;
+        }
+        a++;
+        b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
 
 void sortBySisaWaktu(SesiPC temp[], int jumlah_aktif){
     for (int i = 0; i < jumlah_aktif - 1; i++) {
@@ -47,7 +59,7 @@ int binarySearchByNomorPC(SesiPC pc[], int jumlah, int target_no){
 
 int linearSearchByPenyewa(SesiPC pc[], int jumlah, char keyword[]){
     for (int i = 0; i < jumlah; i++) {
-        if (strcmp(pc[i].namaPenyewa, keyword) == 0) {
+        if (pc[i].status != KOSONG && caseInsensitive(pc[i].namaPenyewa, keyword)) {
             return i;
         }
     }

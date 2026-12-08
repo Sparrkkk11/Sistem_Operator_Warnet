@@ -1,3 +1,4 @@
+#include "library/algorithm.h"
 #include "library/models.h"
 #include "library/billing.h"
 #include "library/ui.h"
@@ -8,10 +9,118 @@ int main(){
     SesiPC daftarPC[MAX_PC];
     initDataPC(daftarPC, MAX_PC);
 
-    renderPanelStatik(6, 14, 2, 20000);
-    renderViewportDinamis(daftarPC, MAX_PC, VIEW_PC_TERISI, -1);
-    renderPanelBawah();
-    bacaInputAngka(0, 7);
+    int programAktif = 1;
+    ViewMode activeView = VIEW_PC_TERISI;
+    int indeksCari = -1;
+    int simulasiMenit = 0;
 
+    while (programAktif) 
+    {
+        if (simulasiMenit > 0) {
+            updateSiklusWaktu(daftarPC, MAX_PC, simulasiMenit);
+            simulasiMenit = 0;
+        }
+
+        int terisi, kosong, hampirHabis, pendapatan;
+        hitungStatistik(daftarPC, MAX_PC, &terisi, &kosong, &hampirHabis, &pendapatan);
+        renderPanelStatik(terisi, kosong, hampirHabis, pendapatan);
+
+        renderViewportDinamis(daftarPC, MAX_PC, activeView, indeksCari);
+
+        renderPanelBawah();
+        int menu = bacaInputAngka(0, 7);
+
+        switch (menu) 
+        {
+            case 1: //check-in pc
+            {
+                printf(" Nomor PC yang akan diisi (1-%02d): ", MAX_PC);
+                int no = bacaInputAngka(1, MAX_PC);
+                int idx = no - 1;
+                if (daftarPC[idx].status != KOSONG) {
+                    printf(" [!] PC %02d sedang terisi! Tekan Enter...", no);
+                    getchar();
+                } else {
+                    char nama[50];
+                    printf(" Nama Penyewa: ");
+                    scanf(" %49[^\n]", nama);
+                    while (getchar() != '\n');
+
+                    printf(" Durasi Paket (1-24 jam): ");
+                    int jam = bacaInputAngka(1, 24);
+                    checkInPC(daftarPC, no, nama, jam);
+                }
+                break;
+            }
+
+            case 2: //check-out pc
+            {
+                printf(" Nomor PC yang akan diselesaikan (1-%02d): ", MAX_PC);
+                int no = bacaInputAngka(1, MAX_PC);
+                int idx = no - 1;
+                if (daftarPC[idx].status == KOSONG) {
+                    printf(" [!] PC %02d memang sudah kosong! Tekan Enter...", no);
+                    getchar();
+                } else {
+                    checkOutPC(daftarPC, no);
+                }
+                break;
+            }
+
+            case 3: //tambah waktu
+            {
+                printf(" Nomor PC yang ingin ditambah waktu (1-%d): ", MAX_PC);
+                int no = bacaInputAngka(1, MAX_PC);
+                int idx = no - 1;
+                if (daftarPC[idx].status == KOSONG) {
+                    printf(" [!] PC %02d kosong, tidak bisa tambah waktu! Tekan Enter...", no);
+                    getchar();
+                } else {
+                    printf(" Tambahan Waktu (1-24 jam): ");
+                    int jam = bacaInputAngka(1, 24);
+                    tambahWaktuPC(daftarPC, no, jam);
+                }
+                break;
+            }
+
+            case 4: //tampilkan unit pc terisi
+            activeView = VIEW_PC_TERISI;
+            break;
+
+            case 5: //tampilkan seluruh unit pc
+            activeView = VIEW_SEMUA_PC;
+            break;
+
+            case 6: // cari unit pc
+            {
+                printf(" Cari Berdasarkan: [1] Nomor PC [2] Nama Penyewa\n");
+                int metode = bacaInputAngka(1, 2);
+                if (metode == 1) {
+                    printf(" Masukkan Nomor PC (1-%d): ", MAX_PC);
+                    int target = bacaInputAngka(1, MAX_PC);
+                    sortByNomorPC(daftarPC, MAX_PC);
+                    indeksCari = binarySearchByNomorPC(daftarPC, MAX_PC, target);
+                } else {
+                    char keyword[50];
+                    printf(" Masukkan Nama Penyewa: ");
+                    scanf(" %49[^\n]", keyword);
+                    while (getchar() != '\n');
+                    indeksCari = linearSearchByPenyewa(daftarPC, MAX_PC, keyword);
+                }
+                activeView = VIEW_HASIL_CARI;
+                break;
+            }
+
+            case 7:
+            simulasiMenit = 10;
+            break;
+
+            case 0:
+            programAktif = 0;
+            break;
+        }
+    }
+
+    printf("\n Program selesai. Terima kasih!\n");
     return 0;
 }
