@@ -1,5 +1,5 @@
 TARGET = main.exe
-SRCS = main.c library/billing.c
+SRCS = main.c library/billing.c library/algorithm.c library/ui.c
 CFLAGS = -Ilibrary
 
 all:
