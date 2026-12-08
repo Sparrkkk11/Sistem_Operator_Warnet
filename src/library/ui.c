@@ -75,7 +75,7 @@ void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int hasil_cari
         case VIEW_HASIL_CARI:
         {
             printf("============================ HASIL PENCARIAN UNIT PC ===========================\n\n");
-            if (jumlah_hasil <= 0 || jumlah_hasil >= jumlah) {
+            if (jumlah_hasil <= 0 || jumlah_hasil > jumlah) {
                 printf(" [!] Data PC atau penyewa yang dicari tidak ditemukan.\n");
             } else {
                 for (int i = 0; i < jumlah_hasil; i++) {

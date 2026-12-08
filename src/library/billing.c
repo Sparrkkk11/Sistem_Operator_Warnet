@@ -2,7 +2,23 @@
 #include "models.h"
 #include <string.h>
 
+static int pendapatanSelesai = 0;
+
+static int cariIndeksPC(SesiPC pc[], int jumlah, int no_pc){
+    if (no_pc >= 1 && no_pc <= jumlah && pc[no_pc - 1].nomorPC == no_pc) {
+        return no_pc - 1;
+    }
+    for (int i = 0; i < jumlah; i++) {
+        if (pc[i].nomorPC == no_pc) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 void initDataPC(SesiPC pc[], int jumlah){
+    pendapatanSelesai = 0;
+
     for (int i = 0; i < jumlah; i++) {
         pc[i].nomorPC = i + 1;
         strcpy(pc[i].namaPenyewa, "-");
@@ -50,25 +66,52 @@ void initDataPC(SesiPC pc[], int jumlah){
 }
 
 int checkInPC(SesiPC pc[], int no_pc, char nama[], int paket_jam){
-    int idx = no_pc - 1;
-    strcpy(pc[idx].namaPenyewa, nama);
+    int idx = cariIndeksPC(pc, MAX_PC, no_pc);
+    if (idx < 0 || paket_jam <= 0 || pc[idx].status != KOSONG) {
+        return 0;
+    }
+
+    strncpy(pc[idx].namaPenyewa, nama, sizeof(pc[idx].namaPenyewa) - 1);
+    pc[idx].namaPenyewa[sizeof(pc[idx].namaPenyewa) - 1] = '\0';
+
     pc[idx].durasiTotal = (paket_jam * 60);
     pc[idx].durasiTerpakai = 0;
+    pc[idx].sisaWaktu = pc[idx].durasiTotal;
     pc[idx].totalBiaya = (pc[idx].durasiTotal / 60) * TARIF_PER_JAM;
-    return pc[idx].status = AKTIF;
+    pc[idx].status = AKTIF;
+
+    return 1;
 }
 
 int checkOutPC(SesiPC pc[], int no_pc){
-    int idx = no_pc - 1;
+    int idx = cariIndeksPC(pc, MAX_PC, no_pc);
+    if (idx < 0 || pc[idx].status == KOSONG) {
+        return 0;
+    }
+
+    pendapatanSelesai += pc[idx].totalBiaya;
+
     strcpy(pc[idx].namaPenyewa, "-");
     pc[idx].durasiTotal = 0;
     pc[idx].durasiTerpakai = 0;
-    return pc[idx].status = KOSONG;
+    pc[idx].sisaWaktu = 0;
+    pc[idx].totalBiaya = 0;
+    pc[idx].status = KOSONG;
+
+    return 1;
 }
 
 int tambahWaktuPC(SesiPC pc[], int no_pc, int tambahan_jam){
-    int idx = no_pc - 1;
-    return pc[idx].durasiTotal += (tambahan_jam * 60);
+    int idx = cariIndeksPC(pc, MAX_PC, no_pc);
+    if (idx < 0 || tambahan_jam <= 0 || pc[idx].status == KOSONG) {
+        return 0;
+    }
+
+    pc[idx].durasiTotal += (tambahan_jam * 60);
+    pc[idx].totalBiaya += tambahan_jam * TARIF_PER_JAM;
+    pc[idx].sisaWaktu += (tambahan_jam * 60);
+
+    return 1;
 }
 
 void updateSiklusWaktu(SesiPC pc[], int jumlah, int tambah_menit){
@@ -97,7 +140,7 @@ void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *kosong, int *ham
     *terisi = 0;
     *kosong = 0;
     *hampir_habis = 0;
-    *pendapatan = 0;
+    *pendapatan = pendapatanSelesai;
 
     for (int i = 0; i < jumlah; i++) {
         if (pc[i].status == KOSONG) {
@@ -110,4 +153,14 @@ void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *kosong, int *ham
             }
         }
     }
+}
+
+int hitungWaktuHabis(SesiPC pc[], int jumlah) {
+    int jumlah_habis = 0;
+    for (int i = 0; i < jumlah; i++) {
+        if (pc[i].status == WAKTU_HABIS) {
+            jumlah_habis++;
+        }
+    }
+    return jumlah_habis;
 }

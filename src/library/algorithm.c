@@ -55,7 +55,7 @@ void sortBySisaWaktu(SesiPC temp[], int jumlah_aktif){
 void sortByNomorPC(SesiPC pc[], int jumlah){
     for (int i = 0; i < jumlah - 1; i++) {
         int min_idx = i;
-        for (int j = + 1; j < jumlah; j++) {
+        for (int j = i + 1; j < jumlah; j++) {
             if (pc[j].nomorPC < pc[min_idx].nomorPC) {
                 min_idx = j;
             }
