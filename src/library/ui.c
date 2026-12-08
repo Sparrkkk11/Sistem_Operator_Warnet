@@ -26,7 +26,7 @@ void renderPanelStatik(int terisi, int kosong, int hampir_habis, int pendapatan)
     printf("================================================================================\n");
 }
 
-void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int indeks_cari)
+void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int hasil_cari[], int jumlah_hasil)
 {
     switch (mode) 
     {
@@ -75,22 +75,24 @@ void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int indeks_car
         case VIEW_HASIL_CARI:
         {
             printf("============================ HASIL PENCARIAN UNIT PC ===========================\n\n");
-            if (indeks_cari < 0 || indeks_cari >= jumlah) {
+            if (jumlah_hasil <= 0 || jumlah_hasil >= jumlah) {
                 printf(" [!] Data PC atau penyewa yang dicari tidak ditemukan.\n");
             } else {
-                SesiPC target = pc[indeks_cari];
-
-                const char *labelStatus = (target.status == KOSONG) ? "KOSONG" :
-                                            (target.status == WAKTU_HABIS) ? "WAKTU HABIS" :
-                                            (target.status == HAMPIR_HABIS) ? "HAMPIR HABIS" : "AKTIF";
-
-                printf("Nomor PC        : PC %02d\n", target.nomorPC);
-                printf("Nama Penyewa    : %s\n", target.namaPenyewa);
-                printf("Status          : %s\n", labelStatus);
-                printf("Durasi Paket    : %d menit (Terpakai: %d mnt | Sisa: %d mnt)\n",
-                        target.durasiTotal, target.durasiTerpakai, target.sisaWaktu
-                );
-                printf("Total Biaya     : Rp %d\n\n", target.totalBiaya);
+                for (int i = 0; i < jumlah_hasil; i++) {
+                    SesiPC target = pc[hasil_cari[i]];
+    
+                    const char *labelStatus = (target.status == KOSONG) ? "KOSONG" :
+                                                (target.status == WAKTU_HABIS) ? "WAKTU HABIS" :
+                                                (target.status == HAMPIR_HABIS) ? "HAMPIR HABIS" : "AKTIF";
+                    
+                    printf("Nomor PC        : PC %02d\n", target.nomorPC);
+                    printf("Nama Penyewa    : %s\n", target.namaPenyewa);
+                    printf("Status          : %s\n", labelStatus);
+                    printf("Durasi Paket    : %d menit (Terpakai: %d mnt | Sisa: %d mnt)\n",
+                            target.durasiTotal, target.durasiTerpakai, target.sisaWaktu
+                    );
+                    printf("Total Biaya     : Rp %d\n\n", target.totalBiaya);
+                }
             }
             break;
         }

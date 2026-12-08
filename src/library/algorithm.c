@@ -1,10 +1,11 @@
 #include "algorithm.h"
 #include "models.h"
 #include <ctype.h>
+#include <stddef.h>
 #include <string.h>
 
 static int caseInsensitive(const char *a, const char *b) {
-    while (*a && *b) {
+    while (*a != '\0' && *b != '\0') {
         if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) {
             return 0;
         }
@@ -12,6 +13,29 @@ static int caseInsensitive(const char *a, const char *b) {
         b++;
     }
     return *a == '\0' && *b == '\0';
+}
+
+static int matchSubstring(const char *haystack, const char *needle) {
+    if (needle[0] == '\0') {
+        return 0;
+    }
+
+    size_t len_h = strlen(haystack);
+    size_t len_n = strlen(needle);
+    if (len_h < len_n) {
+        return 0;
+    }
+
+    for (size_t i = 0; i <= len_h - len_n; i++) {
+        size_t j = 0;
+        while (j < len_n && tolower((unsigned char)haystack[i + j]) == tolower((unsigned char)needle[j])) {
+            j++;
+        }
+        if (j == len_n) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void sortBySisaWaktu(SesiPC temp[], int jumlah_aktif){
@@ -57,11 +81,18 @@ int binarySearchByNomorPC(SesiPC pc[], int jumlah, int target_no){
     return -1;
 }
 
-int linearSearchByPenyewa(SesiPC pc[], int jumlah, char keyword[]){
+int linearSearchByPenyewa(SesiPC pc[], int jumlah, char keyword[], int hasil[]){
+    if (keyword == NULL || keyword[0] == '\0') {
+        return 0;
+    }
+
+    int ketemu = 0;
+
     for (int i = 0; i < jumlah; i++) {
-        if (pc[i].status != KOSONG && caseInsensitive(pc[i].namaPenyewa, keyword)) {
-            return i;
+        if (pc[i].status != KOSONG && (caseInsensitive(pc[i].namaPenyewa, keyword) || matchSubstring(pc[i].namaPenyewa, keyword))) {
+            hasil[ketemu++] = i;
         }
     }
-    return -1;
+    return ketemu;
+
 }

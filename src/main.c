@@ -11,7 +11,8 @@ int main(){
 
     int programAktif = 1;
     ViewMode activeView = VIEW_PC_TERISI;
-    int indeksCari = -1;
+    int hasilCari[MAX_PC];
+    int jumlahHasilCari = 0;
     int simulasiMenit = 0;
 
     while (programAktif) 
@@ -25,7 +26,7 @@ int main(){
         hitungStatistik(daftarPC, MAX_PC, &terisi, &kosong, &hampirHabis, &pendapatan);
         renderPanelStatik(terisi, kosong, hampirHabis, pendapatan);
 
-        renderViewportDinamis(daftarPC, MAX_PC, activeView, indeksCari);
+        renderViewportDinamis(daftarPC, MAX_PC, activeView, hasilCari, jumlahHasilCari);
 
         renderPanelBawah();
         int menu = bacaInputAngka(0, 7);
@@ -99,13 +100,19 @@ int main(){
                     printf(" Masukkan Nomor PC (1-%d): ", MAX_PC);
                     int target = bacaInputAngka(1, MAX_PC);
                     sortByNomorPC(daftarPC, MAX_PC);
-                    indeksCari = binarySearchByNomorPC(daftarPC, MAX_PC, target);
+                    int idx = binarySearchByNomorPC(daftarPC, MAX_PC, target);
+                    if (idx != -1) {
+                        hasilCari[0] = idx;
+                        jumlahHasilCari = 1;
+                    } else {
+                        jumlahHasilCari = 0;
+                    }
                 } else {
                     char keyword[50];
                     printf(" Masukkan Nama Penyewa: ");
                     scanf(" %49[^\n]", keyword);
                     while (getchar() != '\n');
-                    indeksCari = linearSearchByPenyewa(daftarPC, MAX_PC, keyword);
+                    jumlahHasilCari = linearSearchByPenyewa(daftarPC, MAX_PC, keyword, hasilCari);
                 }
                 activeView = VIEW_HASIL_CARI;
                 break;
