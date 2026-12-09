@@ -3,6 +3,7 @@
 #include "billing.h"
 #include "models.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,8 +20,62 @@
     #define IS_TTY_OUT() isatty(STDOUT_FILENO)
 #endif
 
+#define FRAME_CAPACITY 32768
+#define LINE_WIDTH 78
+
 static int g_vtEnabled = 0;
 static int g_isInteractive = 0;
+static int g_prevFrameLines = 0;
+
+typedef struct {
+    char data[FRAME_CAPACITY];
+    size_t len;
+    int lineCount;
+} FrameBuffer;
+
+static void fbInit(FrameBuffer *fb) {
+    fb->len = 0;
+    fb->lineCount = 0;
+    fb->data[0] = '\0';
+}
+
+static void fbAppendRaw(FrameBuffer *fb, const char *text) {
+    if (!text) return;
+    size_t n = strlen(text);
+    if (fb->len + n >= FRAME_CAPACITY - 1) {
+        n = (FRAME_CAPACITY - 1) - fb->len;
+    }
+    if (n > 0) {
+        memcpy(fb->data + fb->len, text, n);
+        fb->len += n;
+        fb->data[fb->len] = '\0';
+    }
+}
+
+static void fbAppendFormat(FrameBuffer *fb, const char *fmt, ...) {
+    char tmp[1024];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(tmp, sizeof(tmp), fmt, args);
+    va_end(args);
+    fbAppendRaw(fb, tmp);
+}
+
+static void fbEndLine(FrameBuffer *fb, int visible_chars) {
+    if (g_vtEnabled) {
+        fbAppendRaw(fb, "\x1b[K\n");
+    } else if (g_isInteractive) {
+        int pad = LINE_WIDTH - visible_chars;
+        while (pad > 0) {
+            fbAppendRaw(fb, " ");
+            pad--;
+        }
+        fbAppendRaw(fb, "\n");
+    } else {
+        fbAppendRaw(fb, "\n");
+    }
+    fb->lineCount++;
+}
 
 static const char *clr(const char *ansi_code) {
     return g_vtEnabled ? ansi_code : "";
@@ -79,7 +134,7 @@ static void kumpulkanDaftarPCStatus(SesiPC pc[], int jumlah, StatusPC target_sta
     for (int i = 0; i < jumlah; i++) {
         if (pc[i].status == target_status) {
             char item[22];
-            snprintf(item, sizeof(item), "%sPC%02d", (count > 0 ? "," : ""), pc[i].nomorPC);
+            snprintf(item, sizeof(item), "%sPC%02d", (count > 0 ? ", " : ""), pc[i].nomorPC);
             size_t item_len = strlen(item);
             if (used + item_len + 4 >= out_size) {
                 if (used + 3 < out_size) {
@@ -141,47 +196,84 @@ static const char *warnaStatus(StatusPC status) {
 void initUI(void) {
     g_isInteractive = (IS_TTY_IN() && IS_TTY_OUT()) ? 1 : 0;
     g_vtEnabled = 0;
+    g_prevFrameLines = 0;
 
-    #ifdef _WIN32
-        if (g_isInteractive) {
-            HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-            if (hOut != INVALID_HANDLE_VALUE) {
-                DWORD dwMode = 0;
-                if (GetConsoleMode(hOut, &dwMode)) {
-                    DWORD newMode = dwMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
-                    if (SetConsoleMode(hOut, newMode)) {
-                        g_vtEnabled = 1;
-                    }
+#ifdef _WIN32
+    if (g_isInteractive) {
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (hOut != INVALID_HANDLE_VALUE) {
+            DWORD dwMode = 0;
+            if (GetConsoleMode(hOut, &dwMode)) {
+                DWORD newMode = dwMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+                if (SetConsoleMode(hOut, newMode)) {
+                    g_vtEnabled = 1;
                 }
             }
         }
-    #endif
+        bersihkanLayarPenuh();
+    }
+#endif
 }
 
-void renderPanelStatik(SesiPC pc[], int jumlah, int terisi, int hampir_habis, int waktu_habis, int pendapatan) 
-{
-    #ifdef _WIN32
+void bersihkanLayarPenuh(void) {
+    g_prevFrameLines = 0;
+    if (!g_isInteractive) {
+        return;
+    }
+#ifdef _WIN32
     system("cls");
 #else
-    system("clear");
+    printf("\x1b[2J\x1b[H");
+    fflush(stdout);
 #endif
+}
 
+void setPesanStatus(UIContext *ctx, const char *pesan, int is_error, int durasi_detik) {
+    if (!ctx) return;
+    if (!pesan || pesan[0] == '\0') {
+        ctx->pesanStatus[0] = '\0';
+        ctx->pesanIsError = 0;
+        ctx->pesanExpiredAt = 0;
+        return;
+    }
+    strncpy(ctx->pesanStatus, pesan, sizeof(ctx->pesanStatus) - 1);
+    ctx->pesanStatus[sizeof(ctx->pesanStatus) - 1] = '\0';
+    ctx->pesanIsError = is_error;
+    ctx->pesanExpiredAt = (durasi_detik > 0) ? (time(NULL) + durasi_detik) : 0;
+}
+
+static void appendPanelStatik(FrameBuffer *fb, SesiPC pc[], int jumlah,
+                              int terisi, int hampir_habis,
+                              int waktu_habis, int pendapatan) {
     char jamStr[16];
     char rpStr[32];
+    char linePlain[160];
+
     formatJamSistem(time(NULL), jamStr, sizeof(jamStr));
     formatRupiah(pendapatan, rpStr, sizeof(rpStr));
 
-    printf("==============================================================================\n");
-    printf("                           %sMONITOR OPERATOR WARNET%s\n", clr("\x1b[0;1m"), clr("\x1b[0m"));
-    printf("==============================================================================\n");
+    fbAppendRaw(fb, "==============================================================================");
+    fbEndLine(fb, 78);
 
-    printf(" PC Terisi: %s%02d/%02d%s | Hampir Habis: %02d | Jam: %s%s%s | Pendapatan: %s%s%s\n",
-           clr("\x1b[32;1m"), terisi, MAX_PC, clr("\x1b[0m"),
-           hampir_habis,
-           clr("\x1b[36;1m"), jamStr, clr("\x1b[0m"),
-           clr("\x1b[32m"), rpStr, clr("\x1b[0m"));
+    fbAppendFormat(fb, "                           %sMONITOR OPERATOR WARNET%s",
+                   clr("\x1b[0;1m"), clr("\x1b[0m"));
+    fbEndLine(fb, 50);
 
-    printf("------------------------------------------------------------------------------\n");
+    fbAppendRaw(fb, "==============================================================================");
+    fbEndLine(fb, 78);
+
+    snprintf(linePlain, sizeof(linePlain),
+             " PC Terisi: %02d/%02d | Hampir Habis: %02d | Jam: %s | Pendapatan: %s",
+             terisi, MAX_PC, hampir_habis, jamStr, rpStr);
+    fbAppendFormat(fb, " PC Terisi: %s%02d/%02d%s | Hampir Habis: %02d | Jam: %s%s%s | Pendapatan: %s%s%s",
+                   clr("\x1b[32;1m"), terisi, MAX_PC, clr("\x1b[0m"),
+                   hampir_habis,
+                   clr("\x1b[36;1m"), jamStr, clr("\x1b[0m"),
+                   clr("\x1b[32m"), rpStr, clr("\x1b[0m"));
+    fbEndLine(fb, (int)strlen(linePlain));
+
+    fbAppendRaw(fb, "------------------------------------------------------------------------------");
+    fbEndLine(fb, 78);
 
     if (waktu_habis != 0 || hampir_habis != 0) {
         if (waktu_habis > 0) {
@@ -190,12 +282,16 @@ void renderPanelStatik(SesiPC pc[], int jumlah, int terisi, int hampir_habis, in
                 kumpulkanDaftarPCStatus(pc, jumlah, WAKTU_HABIS, daftarHabis, sizeof(daftarHabis));
             }
             if (daftarHabis[0] != '\0') {
-                printf("%s [!!!] WAKTU HABIS (%d unit): %s -> Segera Check-out / Tambah!%s\n",
-                       clr("\x1b[31;1m"), waktu_habis, daftarHabis, clr("\x1b[0m"));
+                snprintf(linePlain, sizeof(linePlain),
+                         " [!!!] WAKTU HABIS (%d unit): %s -> Segera Check-out / Tambah!",
+                         waktu_habis, daftarHabis);
             } else {
-                printf("%s [!!!] WAKTU HABIS (%d unit)! Segera lakukan Check-out / Tambah Waktu!%s\n",
-                       clr("\x1b[31;1m"), waktu_habis, clr("\x1b[0m"));
+                snprintf(linePlain, sizeof(linePlain),
+                         " [!!!] WAKTU HABIS (%d unit)! Segera lakukan Check-out / Tambah Waktu!",
+                         waktu_habis);
             }
+            fbAppendFormat(fb, "%s%s%s", clr("\x1b[31;1m"), linePlain, clr("\x1b[0m"));
+            fbEndLine(fb, (int)strlen(linePlain));
         }
         if (hampir_habis > 0) {
             char daftarHampir[40] = "";
@@ -203,24 +299,29 @@ void renderPanelStatik(SesiPC pc[], int jumlah, int terisi, int hampir_habis, in
                 kumpulkanDaftarPCStatus(pc, jumlah, HAMPIR_HABIS, daftarHampir, sizeof(daftarHampir));
             }
             if (daftarHampir[0] != '\0') {
-                printf("%s [!] PERINGATAN: %d unit sisa <= 10 menit (%s)%s\n",
-                       clr("\x1b[33;1m"), hampir_habis, daftarHampir, clr("\x1b[0m"));
+                snprintf(linePlain, sizeof(linePlain),
+                         " [!] PERINGATAN: %d unit sisa <= 10 menit (%s)",
+                         hampir_habis, daftarHampir);
             } else {
-                printf("%s [!] PERINGATAN: %d unit PC memiliki sisa waktu <= 10 menit!%s\n",
-                       clr("\x1b[33;1m"), hampir_habis, clr("\x1b[0m"));
+                snprintf(linePlain, sizeof(linePlain),
+                         " [!] PERINGATAN: %d unit PC memiliki sisa waktu <= 10 menit!",
+                         hampir_habis);
             }
+            fbAppendFormat(fb, "%s%s%s", clr("\x1b[33;1m"), linePlain, clr("\x1b[0m"));
+            fbEndLine(fb, (int)strlen(linePlain));
         }
     }
 
-    printf("==============================================================================\n");
+    fbAppendRaw(fb, "==============================================================================");
+    fbEndLine(fb, 78);
 }
 
-void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int hasil_cari[], int jumlah_hasil)
-{
-    switch (mode)
-    {
-        case VIEW_PC_TERISI:
-        {
+static void appendViewportDinamis(FrameBuffer *fb, SesiPC pc[], int jumlah,
+                                  ViewMode mode, int hasil_cari[], int jumlah_hasil) {
+    char linePlain[160];
+
+    switch (mode) {
+        case VIEW_PC_TERISI: {
             SesiPC temp[MAX_PC];
             int jumlah_aktif = 0;
 
@@ -232,13 +333,19 @@ void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int hasil_cari
 
             sortBySisaWaktu(temp, jumlah_aktif);
 
-            printf("============================== DAFTAR PC TERISI ==============================\n");
-            printf("  ___________________________________________________________________________ \n");
-            printf(" | PC   | Penyewa        | Paket    | Sisa     | Progres      | Status       |\n");
-            printf(" |---------------------------------------------------------------------------|\n");
+            fbAppendRaw(fb, "============================== DAFTAR PC TERISI ==============================");
+            fbEndLine(fb, 78);
+
+            fbAppendRaw(fb, "  ___________________________________________________________________________ ");
+            fbEndLine(fb, 78);
+            fbAppendRaw(fb, " | PC   | Penyewa        | Paket    | Sisa     | Progres      | Status       |");
+            fbEndLine(fb, 78);
+            fbAppendRaw(fb, " |---------------------------------------------------------------------------|");
+            fbEndLine(fb, 78);
 
             if (jumlah_aktif == 0) {
-                printf(" |                  Belum ada unit PC yang sedang digunakan.                 |\n");
+                fbAppendRaw(fb, " |                  Belum ada unit PC yang sedang digunakan.                 |");
+                fbEndLine(fb, 78);
             } else {
                 for (int i = 0; i < jumlah_aktif; i++) {
                     char progress[11];
@@ -249,32 +356,42 @@ void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int hasil_cari
                     const char *lbl = labelStatus(temp[i].status);
                     const char *w = warnaStatus(temp[i].status);
 
-                    printf(" | PC%02d | %-14.14s | %4d mnt | %s%8s%s | [%s] | %s%-12.12s%s |\n",
-                           temp[i].nomorPC,
-                           temp[i].namaPenyewa,
-                           temp[i].durasiTotal,
-                           w, sisaStr, clr("\x1b[0m"),
-                           progress,
-                           w, lbl, clr("\x1b[0m"));
+                    fbAppendFormat(fb, " | PC%02d | %-14.14s | %4d mnt | %s%8s%s | [%s] | %s%-12.12s%s |",
+                                   temp[i].nomorPC,
+                                   temp[i].namaPenyewa,
+                                   temp[i].durasiTotal,
+                                   w, sisaStr, clr("\x1b[0m"),
+                                   progress,
+                                   w, lbl, clr("\x1b[0m"));
+                    fbEndLine(fb, 78);
                 }
             }
 
-            printf(" |___________________________________________________________________________|\n");
+            fbAppendRaw(fb, " |___________________________________________________________________________|");
+            fbEndLine(fb, 78);
             break;
         }
 
-        case VIEW_HASIL_CARI:
-        {
-            printf("=========================== HASIL PENCARIAN UNIT PC ==========================\n");
+        case VIEW_HASIL_CARI: {
+            fbAppendRaw(fb, "=========================== HASIL PENCARIAN UNIT PC ==========================");
+            fbEndLine(fb, 78);
+
             if (jumlah_hasil <= 0 || jumlah_hasil > jumlah) {
-                printf("%s [!] Data PC atau penyewa yang dicari tidak ditemukan.%s\n",
-                       clr("\x1b[33m"), clr("\x1b[0m"));
+                const char *msg = " [!] Data PC atau penyewa yang dicari tidak ditemukan.";
+                fbAppendFormat(fb, "%s%s%s", clr("\x1b[33m"), msg, clr("\x1b[0m"));
+                fbEndLine(fb, (int)strlen(msg));
             } else {
                 if (jumlah_hasil > 1) {
-                    printf(" Ditemukan %d unit PC:\n", jumlah_hasil);
+                    snprintf(linePlain, sizeof(linePlain), " Ditemukan %d unit PC:", jumlah_hasil);
+                    fbAppendRaw(fb, linePlain);
+                    fbEndLine(fb, (int)strlen(linePlain));
                 }
+
                 for (int i = 0; i < jumlah_hasil; i++) {
-                    SesiPC target = pc[hasil_cari[i]];
+                    int idx = hasil_cari[i];
+                    if (idx < 0 || idx >= jumlah) continue;
+
+                    SesiPC target = pc[idx];
                     const char *lbl = labelStatus(target.status);
                     const char *w = warnaStatus(target.status);
 
@@ -282,11 +399,21 @@ void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int hasil_cari
                     formatRupiah(target.totalBiaya, rpStr, sizeof(rpStr));
 
                     if (i > 0) {
-                        printf(" -----------------------------------------------------------------------------\n");
+                        fbAppendRaw(fb, " -----------------------------------------------------------------------------");
+                        fbEndLine(fb, 78);
                     }
-                    printf(" Nomor PC         : PC%02d\n", target.nomorPC);
-                    printf(" Nama Penyewa     : %s\n", target.namaPenyewa);
-                    printf(" Status           : %s%s%s\n", w, lbl, clr("\x1b[0m"));
+
+                    snprintf(linePlain, sizeof(linePlain), " Nomor PC         : PC%02d", target.nomorPC);
+                    fbAppendRaw(fb, linePlain);
+                    fbEndLine(fb, (int)strlen(linePlain));
+
+                    snprintf(linePlain, sizeof(linePlain), " Nama Penyewa     : %s", target.namaPenyewa);
+                    fbAppendRaw(fb, linePlain);
+                    fbEndLine(fb, (int)strlen(linePlain));
+
+                    snprintf(linePlain, sizeof(linePlain), " Status           : %s", lbl);
+                    fbAppendFormat(fb, " Status           : %s%s%s", w, lbl, clr("\x1b[0m"));
+                    fbEndLine(fb, (int)strlen(linePlain));
 
                     if (target.status != KOSONG) {
                         char sisaStr[16], mulaiStr[16], selesaiStr[16], progress[11];
@@ -296,67 +423,228 @@ void renderViewportDinamis(SesiPC *pc, int jumlah, ViewMode mode, int hasil_cari
                         formatJamSistem(target.waktuSelesai, selesaiStr, sizeof(selesaiStr));
                         buatProgressBar(&target, progress, &persen);
 
-                        printf(" Paket & Progres  : %d mnt | [%s] (%d%%)\n",
-                               target.durasiTotal, progress, persen);
-                        printf(" Sisa Waktu Live  : %s%s%s (%d mnt tersisa | Terpakai: %d mnt)\n",
-                               w, sisaStr, clr("\x1b[0m"), target.sisaWaktu, target.durasiTerpakai);
-                        printf(" Jadwal Sesi      : Mulai %s -> Selesai %s\n",
-                               mulaiStr, selesaiStr);
+                        snprintf(linePlain, sizeof(linePlain),
+                                 " Paket & Progres  : %d mnt | [%s] (%d%%)",
+                                 target.durasiTotal, progress, persen);
+                        fbAppendRaw(fb, linePlain);
+                        fbEndLine(fb, (int)strlen(linePlain));
+
+                        snprintf(linePlain, sizeof(linePlain),
+                                 " Sisa Waktu       : %s (%d mnt tersisa | Terpakai: %d mnt)",
+                                 sisaStr, target.sisaWaktu, target.durasiTerpakai);
+                        fbAppendFormat(fb, " Sisa Waktu       : %s%s%s (%d mnt tersisa | Terpakai: %d mnt)",
+                                       w, sisaStr, clr("\x1b[0m"), target.sisaWaktu, target.durasiTerpakai);
+                        fbEndLine(fb, (int)strlen(linePlain));
+
+                        snprintf(linePlain, sizeof(linePlain),
+                                 " Jadwal Sesi      : Mulai %s -> Selesai %s",
+                                 mulaiStr, selesaiStr);
+                        fbAppendRaw(fb, linePlain);
+                        fbEndLine(fb, (int)strlen(linePlain));
                     }
 
-                    printf(" Total Biaya      : %s\n", rpStr);
+                    snprintf(linePlain, sizeof(linePlain), " Total Biaya      : %s", rpStr);
+                    fbAppendRaw(fb, linePlain);
+                    fbEndLine(fb, (int)strlen(linePlain));
                 }
             }
             break;
         }
 
-        case VIEW_SEMUA_PC:
-        {
+        case VIEW_SEMUA_PC: {
             sortByNomorPC(pc, jumlah);
-            printf("=========================== DAFTAR SELURUH UNIT PC ===========================\n");
-            printf("  ___________________________________________________________________________ \n");
-            printf(" | PC   | Penyewa          | Sisa Waktu | Biaya          | Status            |\n");
-            printf(" |---------------------------------------------------------------------------|\n");
+            fbAppendRaw(fb, "=========================== DAFTAR SELURUH UNIT PC ===========================");
+            fbEndLine(fb, 78);
+
+            fbAppendRaw(fb, "  ___________________________________________________________________________ ");
+            fbEndLine(fb, 78);
+            fbAppendRaw(fb, " | PC   | Penyewa          | Sisa Waktu | Biaya          | Status            |");
+            fbEndLine(fb, 78);
+            fbAppendRaw(fb, " |---------------------------------------------------------------------------|");
+            fbEndLine(fb, 78);
 
             for (int i = 0; i < jumlah; i++) {
                 const char *lbl = labelStatus(pc[i].status);
                 const char *w = warnaStatus(pc[i].status);
 
                 if (pc[i].status == KOSONG) {
-                    printf(" | PC%02d | %-16.16s | %-10s | %-14s | %s%-17.17s%s |\n",
-                           pc[i].nomorPC, "-", "-", "-", w, lbl, clr("\x1b[0m"));
+                    fbAppendFormat(fb, " | PC%02d | %-16.16s | %-10s | %-14s | %s%-17.17s%s |",
+                                   pc[i].nomorPC, "-", "-", "-", w, lbl, clr("\x1b[0m"));
+                    fbEndLine(fb, 78);
                 } else {
                     char sisaStr[16], rpStr[32];
                     formatDurasiDetik(pc[i].sisaDetik, sisaStr, sizeof(sisaStr));
                     formatRupiah(pc[i].totalBiaya, rpStr, sizeof(rpStr));
 
-                    printf(" | PC%02d | %-16.16s | %s%-10s%s | %-14.14s | %s%-17.17s%s |\n",
-                           pc[i].nomorPC,
-                           pc[i].namaPenyewa,
-                           w, sisaStr, clr("\x1b[0m"),
-                           rpStr,
-                           w, lbl, clr("\x1b[0m"));
+                    fbAppendFormat(fb, " | PC%02d | %-16.16s | %s%-10s%s | %-14.14s | %s%-17.17s%s |",
+                                   pc[i].nomorPC,
+                                   pc[i].namaPenyewa,
+                                   w, sisaStr, clr("\x1b[0m"),
+                                   rpStr,
+                                   w, lbl, clr("\x1b[0m"));
+                    fbEndLine(fb, 78);
                 }
             }
 
-            printf(" |___________________________________________________________________________|\n");
+            fbAppendRaw(fb, " |___________________________________________________________________________|");
+            fbEndLine(fb, 78);
             break;
         }
     }
 
-    printf("==============================================================================\n");
+    fbAppendRaw(fb, "==============================================================================");
+    fbEndLine(fb, 78);
 }
 
-void renderPanelBawah(){
-    printf("%s                                MENU OPERATOR%s\n",
-           clr("\x1b[1m"), clr("\x1b[0m"));
-    printf("  [1] Check-in PC        [4] Tampilkan PC Terisi   [7] Simulasi (+10 Menit)\n");
-    printf("  [2] Check-out PC       [5] Tampilkan Semua PC    [0] Keluar Program\n");
-    printf("  [3] Tambah Waktu       [6] Cari Unit PC\n");
-    printf("==============================================================================\n");
+static void appendPanelBawah(FrameBuffer *fb) {
+    fbAppendFormat(fb, "%s                                MENU OPERATOR%s",
+                   clr("\x1b[1m"), clr("\x1b[0m"));
+    fbEndLine(fb, 45);
+
+    fbAppendRaw(fb, "  [1] Check-in PC        [4] Tampilkan PC Terisi   [7] Simulasi (+10 Menit)");
+    fbEndLine(fb, 75);
+    fbAppendRaw(fb, "  [2] Check-out PC       [5] Tampilkan Semua PC    [0] Keluar Program");
+    fbEndLine(fb, 69);
+    fbAppendRaw(fb, "  [3] Tambah Waktu       [6] Cari Unit PC");
+    fbEndLine(fb, 41);
+
+    fbAppendRaw(fb, "==============================================================================");
+    fbEndLine(fb, 78);
 }
 
-int bacaInputAngka(int min, int max){
+void renderPanelStatik(SesiPC pc[], int jumlah, int terisi, int hampir_habis, int waktu_habis, int pendapatan) {
+    FrameBuffer fb;
+    fbInit(&fb);
+    appendPanelStatik(&fb, pc, jumlah, terisi, hampir_habis, waktu_habis, pendapatan);
+    fwrite(fb.data, 1, fb.len, stdout);
+    fflush(stdout);
+}
+
+void renderViewportDinamis(SesiPC pc[], int jumlah, ViewMode mode, int hasil_cari[], int jumlah_hasil) {
+    FrameBuffer fb;
+    fbInit(&fb);
+    appendViewportDinamis(&fb, pc, jumlah, mode, hasil_cari, jumlah_hasil);
+    fwrite(fb.data, 1, fb.len, stdout);
+    fflush(stdout);
+}
+
+void renderPanelBawah(void) {
+    FrameBuffer fb;
+    fbInit(&fb);
+    appendPanelBawah(&fb);
+    fwrite(fb.data, 1, fb.len, stdout);
+    fflush(stdout);
+}
+
+void renderDashboardRealtime(UIContext *ctx, const char *prompt, const char *input_aktif) {
+    if (!ctx) return;
+
+    if (ctx->pesanStatus[0] != '\0' && ctx->pesanExpiredAt > 0 && time(NULL) >= ctx->pesanExpiredAt) {
+        ctx->pesanStatus[0] = '\0';
+        ctx->pesanIsError = 0;
+        ctx->pesanExpiredAt = 0;
+    }
+
+    int terisi = 0, hampir_habis = 0, pendapatan = 0;
+    hitungStatistik(ctx->daftarPC, ctx->jumlahPC, &terisi, &hampir_habis, &pendapatan);
+    int waktu_habis = hitungWaktuHabis(ctx->daftarPC, ctx->jumlahPC);
+
+    FrameBuffer fb;
+    fbInit(&fb);
+
+    appendPanelStatik(&fb, ctx->daftarPC, ctx->jumlahPC,
+                      terisi, hampir_habis, waktu_habis, pendapatan);
+    appendViewportDinamis(&fb, ctx->daftarPC, ctx->jumlahPC,
+                          ctx->activeView, ctx->hasilCari, ctx->jumlahHasilCari);
+    appendPanelBawah(&fb);
+
+    if (ctx->pesanStatus[0] != '\0') {
+        const char *tag = ctx->pesanIsError ? "[!]" : "[INFO]";
+        const char *w = ctx->pesanIsError ? clr("\x1b[31;1m") : clr("\x1b[32m");
+        char plainMsg[200];
+        snprintf(plainMsg, sizeof(plainMsg), " %s %s", tag, ctx->pesanStatus);
+        fbAppendFormat(&fb, " %s%s %s%s", w, tag, ctx->pesanStatus, clr("\x1b[0m"));
+        fbEndLine(&fb, (int)strlen(plainMsg));
+    } 
+
+    const char *p = (prompt != NULL) ? prompt : "";
+    const char *inp = (input_aktif != NULL) ? input_aktif : "";
+
+    int promptRow = fb.lineCount;
+    int promptVisibleLen = 0;
+
+    if (p[0] != '\0' || inp[0] != '\0') {
+        promptVisibleLen = 1 + (int)strlen(p) + (int)strlen(inp);
+        fbAppendFormat(&fb, " %s%s", p, inp);
+    }
+
+    if (g_vtEnabled) {
+        fbAppendRaw(&fb, "\x1b[K");
+    } else if (g_isInteractive) {
+        int pad = LINE_WIDTH - promptVisibleLen;
+        while (pad > 0) {
+            fbAppendRaw(&fb, " ");
+            pad--;
+        }
+    }
+
+    int currentTotalLines = promptRow + 1;
+    int extraClearLines = (g_isInteractive && g_prevFrameLines > currentTotalLines)
+                          ? (g_prevFrameLines - currentTotalLines) : 0;
+
+    for (int i = 0; i < extraClearLines; i++) {
+        fbAppendRaw(&fb, "\n");
+        if (g_vtEnabled) {
+            fbAppendRaw(&fb, "\x1b[K");
+        } else {
+            for (int c = 0; c < LINE_WIDTH; c++) {
+                fbAppendRaw(&fb, " ");
+            }
+        }
+    }
+
+#ifdef _WIN32
+    if (g_isInteractive) {
+        HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
+        CONSOLE_CURSOR_INFO cursorInfo;
+        BOOL hasCursorInfo = GetConsoleCursorInfo(hConsole, &cursorInfo);
+        if (hasCursorInfo) {
+            CONSOLE_CURSOR_INFO hidden = cursorInfo;
+            hidden.bVisible = FALSE;
+            SetConsoleCursorInfo(hConsole, &hidden);
+        }
+
+        COORD topLeft = {0, 0};
+        SetConsoleCursorPosition(hConsole, topLeft);
+
+        fwrite(fb.data, 1, fb.len, stdout);
+        fflush(stdout);
+
+        COORD cursorPos = {(SHORT)promptVisibleLen, (SHORT)promptRow};
+        SetConsoleCursorPosition(hConsole, cursorPos);
+
+        if (hasCursorInfo) {
+            SetConsoleCursorInfo(hConsole, &cursorInfo);
+        }
+        g_prevFrameLines = currentTotalLines;
+        return;
+    }
+#endif
+
+    if (g_isInteractive) {
+        printf("\x1b[H");
+        fwrite(fb.data, 1, fb.len, stdout);
+        printf("\x1b[%d;%dH", promptRow + 1, promptVisibleLen + 1);
+        fflush(stdout);
+        g_prevFrameLines = currentTotalLines;
+    } else {
+        fbAppendRaw(&fb, "\n");
+        fwrite(fb.data, 1, fb.len, stdout);
+        fflush(stdout);
+    }
+}
+
+int bacaInputAngka(int min, int max) {
     int nilai;
     while (1) {
         printf(" Pilih (%d-%d): ", min, max);
@@ -365,6 +653,6 @@ int bacaInputAngka(int min, int max){
             return nilai;
         }
         while (getchar() != '\n');
-        printf(" [!] Input tidak valid. Masukkan angka %d sampai %d. \n", min, max);
+        printf(" [!] Input tidak valid. Masukkan angka %d sampai %d.\n", min, max);
     }
 }

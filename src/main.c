@@ -4,20 +4,30 @@
 #include "library/ui.h"
 
 #include <stdio.h>
+#include <string.h>
 
-int main(){
+int main(void) {
     SesiPC daftarPC[MAX_PC];
     initDataPC(daftarPC, MAX_PC);
     initUI();
 
+    UIContext uiCtx;
+    uiCtx.daftarPC = daftarPC;
+    uiCtx.jumlahPC = MAX_PC;
+    uiCtx.activeView = VIEW_PC_TERISI;
+    uiCtx.jumlahHasilCari = 0;
+    uiCtx.pesanStatus[0] = '\0';
+    uiCtx.pesanIsError = 0;
+    uiCtx.pesanExpiredAt = 0;
+
+    char msg[160];
+    snprintf(msg, sizeof(msg), "Data dimuat dari %s", getDataFilePath());
+    setPesanStatus(&uiCtx, msg, 0, 5);
+
     int programAktif = 1;
-    ViewMode activeView = VIEW_PC_TERISI;
-    int hasilCari[MAX_PC];
-    int jumlahHasilCari = 0;
     int simulasiMenit = 0;
 
-    while (programAktif) 
-    {
+    while (programAktif) {
         sinkronisasiWaktuRealtime(daftarPC, MAX_PC);
 
         if (simulasiMenit > 0) {
@@ -25,26 +35,17 @@ int main(){
             simulasiMenit = 0;
         }
 
-        int terisi, hampirHabis, pendapatan;
-        hitungStatistik(daftarPC, MAX_PC, &terisi, &hampirHabis, &pendapatan);
-        int waktuHabis = hitungWaktuHabis(daftarPC, MAX_PC);
-        renderPanelStatik(daftarPC, MAX_PC, terisi, hampirHabis, waktuHabis, pendapatan);
-
-        renderViewportDinamis(daftarPC, MAX_PC, activeView, hasilCari, jumlahHasilCari);
-
-        renderPanelBawah();
+        renderDashboardRealtime(&uiCtx, "", "");
         int menu = bacaInputAngka(0, 7);
 
-        switch (menu) 
-        {
-            case 1: //check-in pc
-            {
+        switch (menu) {
+            case 1: {
                 printf(" Nomor PC yang akan diisi (1-%02d): ", MAX_PC);
                 int no = bacaInputAngka(1, MAX_PC);
                 int idx = no - 1;
                 if (daftarPC[idx].status != KOSONG) {
-                    printf(" [!] PC %02d sedang terisi! Tekan Enter...", no);
-                    getchar();
+                    snprintf(msg, sizeof(msg), "PC%02d sedang terisi oleh %s!", no, daftarPC[idx].namaPenyewa);
+                    setPesanStatus(&uiCtx, msg, 1, 4);
                 } else {
                     char nama[50];
                     printf(" Nama Penyewa: ");
@@ -53,51 +54,82 @@ int main(){
 
                     printf(" Durasi Paket (1-24 jam): ");
                     int jam = bacaInputAngka(1, 24);
-                    checkInPC(daftarPC, no, nama, jam);
+                    if (checkInPC(daftarPC, no, nama, jam)) {
+                        snprintf(msg, sizeof(msg), "PC%02d berhasil Check-in (%s, %d jam | Rp %d).",
+                                 no, nama, jam, jam * TARIF_PER_JAM);
+                        setPesanStatus(&uiCtx, msg, 0, 4);
+                    } else {
+                        setPesanStatus(&uiCtx, "Gagal melakukan Check-in PC.", 1, 4);
+                    }
                 }
+                bersihkanLayarPenuh();
                 break;
             }
 
-            case 2: //check-out pc
-            {
+            case 2: {
                 printf(" Nomor PC yang akan diselesaikan (1-%02d): ", MAX_PC);
                 int no = bacaInputAngka(1, MAX_PC);
                 int idx = no - 1;
                 if (daftarPC[idx].status == KOSONG) {
-                    printf(" [!] PC %02d memang sudah kosong! Tekan Enter...", no);
-                    getchar();
+                    snprintf(msg, sizeof(msg), "PC%02d memang sudah kosong!", no);
+                    setPesanStatus(&uiCtx, msg, 1, 4);
                 } else {
-                    checkOutPC(daftarPC, no);
+                    char namaLama[50];
+                    strncpy(namaLama, daftarPC[idx].namaPenyewa, sizeof(namaLama) - 1);
+                    namaLama[sizeof(namaLama) - 1] = '\0';
+                    int totalTagihan = daftarPC[idx].totalBiaya;
+
+                    if (checkOutPC(daftarPC, no)) {
+                        snprintf(msg, sizeof(msg), "PC%02d (%s) berhasil Check-out. Total tagihan: Rp %d.",
+                                 no, namaLama, totalTagihan);
+                        setPesanStatus(&uiCtx, msg, 0, 5);
+                    } else {
+                        setPesanStatus(&uiCtx, "Gagal melakukan Check-out PC.", 1, 4);
+                    }
                 }
+                bersihkanLayarPenuh();
                 break;
             }
 
-            case 3: //tambah waktu
-            {
+            case 3: {
                 printf(" Nomor PC yang ingin ditambah waktu (1-%d): ", MAX_PC);
                 int no = bacaInputAngka(1, MAX_PC);
                 int idx = no - 1;
                 if (daftarPC[idx].status == KOSONG) {
-                    printf(" [!] PC %02d kosong, tidak bisa tambah waktu! Tekan Enter...", no);
-                    getchar();
+                    snprintf(msg, sizeof(msg), "PC%02d kosong, tidak bisa tambah waktu!", no);
+                    setPesanStatus(&uiCtx, msg, 1, 4);
                 } else {
                     printf(" Tambahan Waktu (1-24 jam): ");
                     int jam = bacaInputAngka(1, 24);
-                    tambahWaktuPC(daftarPC, no, jam);
+                    if (tambahWaktuPC(daftarPC, no, jam)) {
+                        snprintf(msg, sizeof(msg), "PC%02d berhasil ditambah +%d jam (+Rp %d).",
+                                 no, jam, jam * TARIF_PER_JAM);
+                        setPesanStatus(&uiCtx, msg, 0, 4);
+                    } else {
+                        setPesanStatus(&uiCtx, "Gagal menambah waktu PC.", 1, 4);
+                    }
                 }
+                bersihkanLayarPenuh();
                 break;
             }
 
-            case 4: //tampilkan unit pc terisi
-            activeView = VIEW_PC_TERISI;
-            break;
+            case 4:
+                if (uiCtx.activeView != VIEW_PC_TERISI) {
+                    bersihkanLayarPenuh();
+                }
+                uiCtx.activeView = VIEW_PC_TERISI;
+                setPesanStatus(&uiCtx, "Mode tampilan: Daftar PC Terisi (urut sisa waktu tercepat).", 0, 3);
+                break;
 
-            case 5: //tampilkan seluruh unit pc
-            activeView = VIEW_SEMUA_PC;
-            break;
+            case 5:
+                if (uiCtx.activeView != VIEW_SEMUA_PC) {
+                    bersihkanLayarPenuh();
+                }
+                uiCtx.activeView = VIEW_SEMUA_PC;
+                setPesanStatus(&uiCtx, "Mode tampilan: Daftar Seluruh Unit PC (PC01 - PC20).", 0, 3);
+                break;
 
-            case 6: // cari unit pc
-            {
+            case 6: {
                 printf(" Cari Berdasarkan: [1] Nomor PC [2] Nama Penyewa\n");
                 int metode = bacaInputAngka(1, 2);
                 if (metode == 1) {
@@ -106,33 +138,43 @@ int main(){
                     sortByNomorPC(daftarPC, MAX_PC);
                     int idx = binarySearchByNomorPC(daftarPC, MAX_PC, target);
                     if (idx != -1) {
-                        hasilCari[0] = idx;
-                        jumlahHasilCari = 1;
+                        uiCtx.hasilCari[0] = idx;
+                        uiCtx.jumlahHasilCari = 1;
                     } else {
-                        jumlahHasilCari = 0;
+                        uiCtx.jumlahHasilCari = 0;
                     }
                 } else {
                     char keyword[50];
                     printf(" Masukkan Nama Penyewa: ");
                     scanf(" %49[^\n]", keyword);
                     while (getchar() != '\n');
-                    jumlahHasilCari = linearSearchByPenyewa(daftarPC, MAX_PC, keyword, hasilCari);
+                    uiCtx.jumlahHasilCari = linearSearchByPenyewa(daftarPC, MAX_PC, keyword, uiCtx.hasilCari);
                 }
-                activeView = VIEW_HASIL_CARI;
+                uiCtx.activeView = VIEW_HASIL_CARI;
+                if (uiCtx.jumlahHasilCari > 0) {
+                    snprintf(msg, sizeof(msg), "Ditemukan %d unit PC.", uiCtx.jumlahHasilCari);
+                    setPesanStatus(&uiCtx, msg, 0, 4);
+                } else {
+                    setPesanStatus(&uiCtx, "Data PC atau penyewa yang dicari tidak ditemukan.", 1, 4);
+                }
+                bersihkanLayarPenuh();
                 break;
             }
 
             case 7:
-            simulasiMenit = 10;
-            break;
+                simulasiMenit = 10;
+                setPesanStatus(&uiCtx, "Simulasi waktu +10 menit diterapkan.", 0, 4);
+                break;
 
             case 0:
-            simpanDataKeFile(daftarPC, MAX_PC);
-            programAktif = 0;
-            break;
+                programAktif = 0;
+                break;
         }
     }
 
-    printf("\n Program selesai. Terima kasih!\n");
+    sinkronisasiWaktuRealtime(daftarPC, MAX_PC);
+    simpanDataKeFile(daftarPC, MAX_PC);
+
+    printf("\n Program selesai. Data tersimpan ke %s. Terima kasih!\n", getDataFilePath());
     return 0;
 }
