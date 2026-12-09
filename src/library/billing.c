@@ -1,6 +1,7 @@
 #include "billing.h"
 #include "models.h"
 #include <string.h>
+#include <time.h>
 
 static int pendapatanSelesai = 0;
 
@@ -16,53 +17,86 @@ static int cariIndeksPC(SesiPC pc[], int jumlah, int no_pc){
     return -1;
 }
 
-void initDataPC(SesiPC pc[], int jumlah){
-    pendapatanSelesai = 0;
-
+static void resetSlotKosong(SesiPC pc[], int jumlah) {
     for (int i = 0; i < jumlah; i++) {
         pc[i].nomorPC = i + 1;
         strcpy(pc[i].namaPenyewa, "-");
         pc[i].durasiTotal = 0;
         pc[i].durasiTerpakai = 0;
         pc[i].sisaWaktu = 0;
+        pc[i].sisaDetik = 0;
         pc[i].totalBiaya = 0;
         pc[i].status = KOSONG;
+        pc[i].waktuMulai = 0;
+        pc[i].waktuSelesai = 0;
+    }
+}
+
+static void setDataAwalAktif(SesiPC *slot, const char *nama, int durasi_menit, int terpakai_menit, time_t sekarang) {
+    strncpy(slot->namaPenyewa, nama, sizeof(slot->namaPenyewa) - 1);
+    slot->namaPenyewa[sizeof(slot->namaPenyewa) - 1] = '\0';
+
+    slot->durasiTotal = durasi_menit;
+    slot->totalBiaya = (durasi_menit / 60) * TARIF_PER_JAM;
+    slot->waktuMulai = sekarang - (time_t)terpakai_menit * 60;
+    slot->waktuSelesai = slot->waktuMulai + (time_t)durasi_menit * 60;
+    slot->status = AKTIF;
+}
+
+static int sinkronisasiWaktuInternal(SesiPC pc[], int jumlah) {
+    time_t sekarang = time(NULL);
+    int adaPerubahanStatus = 0;
+
+    for (int i = 0; i < jumlah; i++) {
+        if (pc[i].status == KOSONG) {
+            continue;
+        }
+
+        StatusPC status_lama = pc[i].status;
+        int total_detik = pc[i].durasiTotal * 60;
+        double selisih = difftime(pc[i].waktuSelesai, sekarang);
+
+        if (selisih <= 0.0) {
+            pc[i].sisaDetik = 0;
+            pc[i].sisaWaktu = 0;
+            pc[i].durasiTerpakai = pc[i].durasiTotal;
+            pc[i].status = WAKTU_HABIS;
+        } else {
+            int sisa_detik = (int)selisih;
+            if (sisa_detik > total_detik) {
+                sisa_detik = total_detik;
+            }
+            pc[i].sisaDetik = sisa_detik;
+            pc[i].sisaWaktu = (sisa_detik + 59) / 60;
+            pc[i].durasiTerpakai = (total_detik - sisa_detik) / 60;
+
+            if (sisa_detik <= BATAS_HAMPIR_HABIS_DETIK) {
+                pc[i].status = HAMPIR_HABIS;
+            } else {
+                pc[i].status = AKTIF;
+            }
+        }
+
+        if (pc[i].status != status_lama) {
+            adaPerubahanStatus = 1;
+        }
     }
 
-    strcpy(pc[0].namaPenyewa, "Andi");
-    pc[0].durasiTotal = 60;
-    pc[0].durasiTerpakai = 20;
-    pc[0].sisaWaktu = pc[0].durasiTotal - pc[0].durasiTerpakai;
-    pc[0].totalBiaya = (pc[0].durasiTotal / 60) * TARIF_PER_JAM;
-    pc[0].status = AKTIF;
+    return adaPerubahanStatus;
+}
 
-    strcpy(pc[2].namaPenyewa, "Budi");
-    pc[2].durasiTotal = 120;
-    pc[2].durasiTerpakai = 90;
-    pc[2].sisaWaktu = pc[2].durasiTotal - pc[2].durasiTerpakai;
-    pc[2].totalBiaya = (pc[2].durasiTotal / 60) * TARIF_PER_JAM;
-    pc[2].status = AKTIF;
+void initDataPC(SesiPC pc[], int jumlah){
+    pendapatanSelesai = 0;
+    time_t sekarang = time(NULL);
+    resetSlotKosong(pc, jumlah);
+    
+    if (jumlah > 0) setDataAwalAktif(&pc[0], "Andi", 60, 20, sekarang);
+    if (jumlah > 2) setDataAwalAktif(&pc[2], "Budi", 120, 90, sekarang);
+    if (jumlah > 4) setDataAwalAktif(&pc[4], "Citra", 180, 80, sekarang);
+    if (jumlah > 7) setDataAwalAktif(&pc[7], "Dimas", 60, 55, sekarang);
+    if (jumlah > 11) setDataAwalAktif(&pc[11], "Eka", 240, 100, sekarang);
 
-    strcpy(pc[4].namaPenyewa, "Citra");
-    pc[4].durasiTotal = 180;
-    pc[4].durasiTerpakai = 80;
-    pc[4].sisaWaktu = pc[4].durasiTotal - pc[4].durasiTerpakai;
-    pc[4].totalBiaya = (pc[4].durasiTotal / 60) * TARIF_PER_JAM;
-    pc[4].status = AKTIF;
-
-    strcpy(pc[7].namaPenyewa, "Dimas");
-    pc[7].durasiTotal = 60;
-    pc[7].durasiTerpakai = 55;
-    pc[7].sisaWaktu = pc[7].durasiTotal - pc[7].durasiTerpakai;
-    pc[7].totalBiaya = (pc[7].durasiTotal / 60) * TARIF_PER_JAM;
-    pc[7].status = HAMPIR_HABIS;
-
-    strcpy(pc[11].namaPenyewa, "Eka");
-    pc[11].durasiTotal = 240;
-    pc[11].durasiTerpakai = 100;
-    pc[11].sisaWaktu = pc[11].durasiTotal - pc[11].durasiTerpakai;
-    pc[11].totalBiaya = (pc[11].durasiTotal / 60) * TARIF_PER_JAM;
-    pc[11].status = AKTIF;
+    sinkronisasiWaktuInternal(pc, jumlah);
 }
 
 int checkInPC(SesiPC pc[], int no_pc, char nama[], int paket_jam){
@@ -71,14 +105,18 @@ int checkInPC(SesiPC pc[], int no_pc, char nama[], int paket_jam){
         return 0;
     }
 
+    time_t sekarang = time(NULL);
     strncpy(pc[idx].namaPenyewa, nama, sizeof(pc[idx].namaPenyewa) - 1);
     pc[idx].namaPenyewa[sizeof(pc[idx].namaPenyewa) - 1] = '\0';
 
     pc[idx].durasiTotal = (paket_jam * 60);
     pc[idx].durasiTerpakai = 0;
     pc[idx].sisaWaktu = pc[idx].durasiTotal;
+    pc[idx].sisaDetik = pc[idx].durasiTotal * 60;
     pc[idx].totalBiaya = (pc[idx].durasiTotal / 60) * TARIF_PER_JAM;
-    pc[idx].status = AKTIF;
+    pc[idx].waktuMulai = sekarang;
+    pc[idx].waktuSelesai = sekarang + (time_t)pc[idx].durasiTotal * 60;
+    pc[idx].status = (pc[idx].sisaDetik <= BATAS_HAMPIR_HABIS_DETIK) ? HAMPIR_HABIS : AKTIF;
 
     return 1;
 }
@@ -95,7 +133,10 @@ int checkOutPC(SesiPC pc[], int no_pc){
     pc[idx].durasiTotal = 0;
     pc[idx].durasiTerpakai = 0;
     pc[idx].sisaWaktu = 0;
+    pc[idx].sisaDetik = 0;
     pc[idx].totalBiaya = 0;
+    pc[idx].waktuMulai = 0;
+    pc[idx].waktuSelesai = 0;
     pc[idx].status = KOSONG;
 
     return 1;
@@ -107,33 +148,42 @@ int tambahWaktuPC(SesiPC pc[], int no_pc, int tambahan_jam){
         return 0;
     }
 
-    pc[idx].durasiTotal += (tambahan_jam * 60);
-    pc[idx].totalBiaya += tambahan_jam * TARIF_PER_JAM;
-    pc[idx].sisaWaktu += (tambahan_jam * 60);
+    time_t sekarang = time(NULL);
+    int tambahan_menit = tambahan_jam * 60;
+    time_t tambahan_detik = (time_t)tambahan_menit * 60;
 
+    pc[idx].durasiTotal += tambahan_menit;
+    pc[idx].totalBiaya += tambahan_jam * TARIF_PER_JAM;
+    
+    if (pc[idx].waktuSelesai <= sekarang) {
+        pc[idx].waktuSelesai = sekarang + tambahan_detik;
+        pc[idx].waktuMulai = pc[idx].waktuSelesai - (time_t)pc[idx].durasiTotal * 60;
+    } else {
+        pc[idx].waktuSelesai += tambahan_detik;
+    }
+
+    sinkronisasiWaktuInternal(pc, MAX_PC);
     return 1;
 }
 
+int sinkronisasiWaktuRealtime(SesiPC pc[], int jumlah) {
+    return sinkronisasiWaktuInternal(pc, jumlah);
+}
+
 void updateSiklusWaktu(SesiPC pc[], int jumlah, int tambah_menit){
+    if (tambah_menit <= 0) {
+        return;
+    }
+
+    time_t geser_detik = (time_t)tambah_menit * 60;
     for (int i = 0; i < jumlah; i++) {
         if (pc[i].status == AKTIF || pc[i].status == HAMPIR_HABIS) {
-            if (pc[i].durasiTerpakai <= pc[i].durasiTotal) {
-                pc[i].durasiTerpakai += tambah_menit;
-                pc[i].sisaWaktu = pc[i].durasiTotal - pc[i].durasiTerpakai;
-                if (pc[i].sisaWaktu == 0) {
-                    pc[i].status = WAKTU_HABIS;
-                } else if (pc[i].sisaWaktu <= 10) {
-                    pc[i].status = HAMPIR_HABIS;
-                } else {
-                    pc[i].status = AKTIF;
-                }
-            } else {
-                pc[i].durasiTerpakai = pc[i].durasiTotal;
-            }
-        } else {
-            continue;
+            pc[i].waktuMulai -= geser_detik;
+            pc[i].waktuSelesai -= geser_detik;
         }
     }
+
+    sinkronisasiWaktuInternal(pc, jumlah);
 }
 
 void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *kosong, int *hampir_habis, int *pendapatan){

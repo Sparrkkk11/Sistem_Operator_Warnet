@@ -42,13 +42,15 @@ void sortBySisaWaktu(SesiPC temp[], int jumlah_aktif){
     for (int i = 0; i < jumlah_aktif - 1; i++) {
         int min_idx = i;
         for (int j = i + 1; j < jumlah_aktif; j++) {
-            if (temp[j].sisaWaktu < temp[min_idx].sisaWaktu) {
+            if (temp[j].sisaDetik < temp[min_idx].sisaDetik || (temp[j].sisaDetik == temp[min_idx].sisaDetik && temp[j].nomorPC < temp[min_idx].nomorPC)) {
                 min_idx = j;
             }
         }
-        SesiPC tmp = temp[min_idx];
-        temp[min_idx] = temp[i];
-        temp[i] = tmp;
+        if (min_idx != i) {
+            SesiPC tmp = temp[min_idx];
+            temp[min_idx] = temp[i];
+            temp[i] = tmp;
+        }
     }
 }
 
@@ -60,9 +62,11 @@ void sortByNomorPC(SesiPC pc[], int jumlah){
                 min_idx = j;
             }
         }
-        SesiPC tmp = pc[min_idx];
-        pc[min_idx] = pc[i];
-        pc[i] = tmp;
+        if (min_idx != i) {
+            SesiPC tmp = pc[min_idx];
+            pc[min_idx] = pc[i];
+            pc[i] = tmp;
+        }
     }
 }
 

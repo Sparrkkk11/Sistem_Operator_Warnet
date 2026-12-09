@@ -17,6 +17,8 @@ int main(){
 
     while (programAktif) 
     {
+        sinkronisasiWaktuRealtime(daftarPC, MAX_PC);
+        
         if (simulasiMenit > 0) {
             updateSiklusWaktu(daftarPC, MAX_PC, simulasiMenit);
             simulasiMenit = 0;

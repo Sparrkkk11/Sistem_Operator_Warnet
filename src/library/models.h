@@ -1,8 +1,10 @@
 #ifndef MODELS_H
 #define MODELS_H
 
+#include <time.h>
 #define MAX_PC 20
 #define TARIF_PER_JAM 5000
+#define BATAS_HAMPIR_HABIS_DETIK 600
 
 typedef enum {
     KOSONG = 0,
@@ -23,8 +25,11 @@ typedef struct {
     int durasiTotal; //dalam menit
     int durasiTerpakai;
     int sisaWaktu;
+    int sisaDetik;
     int totalBiaya;
     StatusPC status;
+    time_t waktuMulai;
+    time_t waktuSelesai;
 } SesiPC;
 
 #endif
