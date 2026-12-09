@@ -3,6 +3,7 @@
 #include "billing.h"
 #include "models.h"
 
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@
 
 #ifdef _WIN32
     #include <Windows.h>
+    #include <conio.h>
     #include <io.h>
     #define IS_TTY_IN()  _isatty(_fileno(stdin))
     #define IS_TTY_OUT() _isatty(_fileno(stdout))
@@ -536,7 +538,7 @@ void renderPanelBawah(void) {
     fflush(stdout);
 }
 
-void renderDashboardRealtime(UIContext *ctx, const char *prompt, const char *input_aktif) {
+void renderDashboard(UIContext *ctx, const char *prompt, const char *input_aktif) {
     if (!ctx) return;
 
     if (ctx->pesanStatus[0] != '\0' && ctx->pesanExpiredAt > 0 && time(NULL) >= ctx->pesanExpiredAt) {
@@ -644,15 +646,160 @@ void renderDashboardRealtime(UIContext *ctx, const char *prompt, const char *inp
     }
 }
 
-int bacaInputAngka(int min, int max) {
-    int nilai;
-    while (1) {
-        printf(" Pilih (%d-%d): ", min, max);
-        if (scanf("%d", &nilai) == 1 && nilai >= min && nilai <= max) {
-            while (getchar() != '\n');
-            return nilai;
+static int bacaBarisRealtime(UIContext *ctx, const char *prompt, char *out_buf, int max_len, int izinkan_batal) {
+    if (max_len <= 1) return 0;
+    out_buf[0] = '\0';
+
+    if (ctx) {
+        sinkronisasiWaktuRealtime(ctx->daftarPC, ctx->jumlahPC);
+        renderDashboard(ctx, prompt, out_buf);
+    } else {
+        printf(" %s", prompt);
+        fflush(stdout);
+    }
+
+    if (!g_isInteractive) {
+        if (fgets(out_buf, max_len, stdin) == NULL) {
+            out_buf[0] = '\0';
+            return -1;
         }
-        while (getchar() != '\n');
-        printf(" [!] Input tidak valid. Masukkan angka %d sampai %d.\n", min, max);
+        size_t len = strlen(out_buf);
+        while (len > 0 && (out_buf[len - 1] == '\n' || out_buf[len - 1] == '\r')) {
+            out_buf[--len] = '\0';
+        }
+        return 1;
+    }
+
+#ifdef _WIN32
+    int idx = 0;
+    time_t lastTick = time(NULL);
+
+    while (1) {
+        if (_kbhit()) {
+            int ch = _getch();
+
+            if (ch == 0 || ch == 224) {
+                if (_kbhit()) _getch();
+                continue;
+            }
+
+            if (ch == 27 && !izinkan_batal) {
+                out_buf[0] = '\0';
+                return 0;
+            }
+
+            if (ch == '\r' || ch == '\n') {
+                return 1;
+            } else if (ch == '\b' || ch == 8 || ch == 127) {
+                if (idx > 0) {
+                    idx--;
+                    out_buf[idx] = '\0';
+                    printf("\b \b");
+                    fflush(stdout);
+                }
+            } else if (ch >= 32 && ch <= 126 && idx < max_len - 1) {
+                out_buf[idx++] = (char)ch;
+                out_buf[idx] = '\0';
+                putchar(ch);
+                fflush(stdout);
+            }
+        }
+
+        time_t sekarang = time(NULL);
+        if (sekarang != lastTick) {
+            lastTick = sekarang;
+            if (ctx) {
+                sinkronisasiWaktuRealtime(ctx->daftarPC, ctx->jumlahPC);
+                renderDashboard(ctx, prompt, out_buf);
+            }
+        }
+
+        Sleep(50);
+    }
+#else
+    if (fgets(out_buf, max_len, stdin) == NULL) {
+        out_buf[0] = '\0';
+        return -1;
+    }
+    size_t len = strlen(out_buf);
+    while (len > 0 && (out_buf[len - 1] == '\n' || out_buf[len - 1] == '\r')) {
+        out_buf[--len] = '\0';
+    }
+    return 1;
+#endif
+}
+
+int bacaInputAngka(UIContext *ctx, const char *prompt, int min, int max, int izinkan_batal) {
+    char buffer[32];
+
+    while (1) {
+        int res = bacaBarisRealtime(ctx, prompt, buffer, (int)sizeof(buffer), izinkan_batal);
+        if (res == 0) {
+            return -1;
+        }
+        if (res == -1) {
+            return izinkan_batal ? -1 : min;
+        }
+
+        char *start = buffer;
+        while (*start == ' ' || *start == '\t') start++;
+        size_t len = strlen(start);
+        while (len > 0 && (start[len - 1] == ' ' || start[len - 1] == '\t')) {
+            start[--len] = '\0';
+        }
+
+        int valid = (len > 0);
+        for (size_t i = 0; i < len; i++) {
+            if (!isdigit((unsigned char)start[i])) {
+                valid = 0;
+                break;
+            }
+        }
+
+        if (valid) {
+            long nilai = strtol(start, NULL, 10);
+            if (nilai >= min && nilai < max) {
+                return (int)nilai;
+            }
+        }
+
+        if (ctx) {
+            char err[128];
+            snprintf(err, sizeof(err), "Input tidak valid! Masukkan angka %d sampai %d.", min, max);
+            setPesanStatus(ctx, err, 1, 3);
+        } else {
+            printf(" [!] Input tidak valid. Masukkan angka %d sampai %d.\n", min, max);
+        }
+    }
+}
+
+int bacaInputTeks(UIContext *ctx, const char *prompt, char *out_buf, int max_len, int izinkan_batal) {
+    while (1) {
+        int res = bacaBarisRealtime(ctx, prompt, out_buf, max_len, izinkan_batal);
+        if (res <= 0) {
+            out_buf[0] = '\0';
+            return 0;
+        }
+
+        char *start = out_buf;
+        while (*start == ' ' || *start == '\t') start++;
+        size_t len = strlen(start);
+        while (len > 0 && (start[len - 1] == ' ' || start[len - 1] == '\t')) {
+            start[--len] = '\0';
+        }
+
+        if (start != out_buf) {
+            memmove(out_buf, start, len + 1);
+        }
+
+        if (len > 0) {
+            return 1;
+        }
+
+        if (ctx) {
+            setPesanStatus(ctx, "Input teks tidak boleh kosong!", 1, 3);
+        } else {
+            printf(" [!] Input teks tidak boleh kosong.\n");
+        }
     }
 }

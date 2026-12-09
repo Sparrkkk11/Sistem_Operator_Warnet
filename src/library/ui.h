@@ -23,7 +23,8 @@ void renderPanelStatik(SesiPC pc[], int jumlah, int terisi, int hampir_habis, in
 void renderViewportDinamis(SesiPC pc[], int jumlah, ViewMode mode, int hasil_cari[], int jumlah_hasil);
 void renderPanelBawah(void);
 
-void renderDashboardRealtime(UIContext *ctx, const char *prompt, const char *input_aktif);
-int bacaInputAngka(int min, int max);
+void renderDashboard(UIContext *ctx, const char *prompt, const char *input_aktif);
+int bacaInputAngka(UIContext *ctx, const char *prompt, int min, int max, int izinkan_batal);
+int bacaInputTeks(UIContext *ctx, const char *prompt, char *out_buf, int max_len, int izinkan_batal);
 
 #endif
