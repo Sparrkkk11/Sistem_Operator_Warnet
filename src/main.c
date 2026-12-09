@@ -8,6 +8,7 @@
 int main(){
     SesiPC daftarPC[MAX_PC];
     initDataPC(daftarPC, MAX_PC);
+    initUI();
 
     int programAktif = 1;
     ViewMode activeView = VIEW_PC_TERISI;
@@ -24,9 +25,10 @@ int main(){
             simulasiMenit = 0;
         }
 
-        int terisi, kosong, hampirHabis, pendapatan;
-        hitungStatistik(daftarPC, MAX_PC, &terisi, &kosong, &hampirHabis, &pendapatan);
-        renderPanelStatik(terisi, kosong, hampirHabis, pendapatan);
+        int terisi, hampirHabis, pendapatan;
+        hitungStatistik(daftarPC, MAX_PC, &terisi, &hampirHabis, &pendapatan);
+        int waktuHabis = hitungWaktuHabis(daftarPC, MAX_PC);
+        renderPanelStatik(daftarPC, MAX_PC, terisi, hampirHabis, waktuHabis, pendapatan);
 
         renderViewportDinamis(daftarPC, MAX_PC, activeView, hasilCari, jumlahHasilCari);
 

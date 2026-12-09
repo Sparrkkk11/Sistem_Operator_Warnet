@@ -355,16 +355,13 @@ void updateSiklusWaktu(SesiPC pc[], int jumlah, int tambah_menit){
     simpanDataKeFile(pc, MAX_PC);
 }
 
-void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *kosong, int *hampir_habis, int *pendapatan){
+void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *hampir_habis, int *pendapatan){
     *terisi = 0;
-    *kosong = 0;
     *hampir_habis = 0;
     *pendapatan = pendapatanSelesai;
 
     for (int i = 0; i < jumlah; i++) {
-        if (pc[i].status == KOSONG) {
-            (*kosong)++;
-        } else {
+        if (pc[i].status != KOSONG) {
             (*terisi)++;
             *pendapatan += pc[i].totalBiaya;
             if (pc[i].status == HAMPIR_HABIS) {

@@ -13,7 +13,7 @@ int checkOutPC(SesiPC pc[], int no_pc);
 int tambahWaktuPC(SesiPC pc[], int no_pc, int tambahan_jam);
 int sinkronisasiWaktuRealtime(SesiPC pc[], int jumlah);
 void updateSiklusWaktu(SesiPC pc[], int jumlah, int tambah_menit);
-void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *kosong, int *hampir_habis, int *pendapatan);
+void hitungStatistik(SesiPC pc[], int jumlah, int *terisi, int *hampir_habis, int *pendapatan);
 int hitungWaktuHabis(SesiPC pc[], int jumlah);
 
 #endif
