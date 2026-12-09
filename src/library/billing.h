@@ -3,6 +3,10 @@
 
 #include "models.h"
 
+const char *getDataFilePath(void);
+int simpanDataKeFile(SesiPC pc[], int jumlah);
+int muatDataDariFile(SesiPC pc[], int jumlah);
+
 void initDataPC(SesiPC pc[], int jumlah);
 int checkInPC(SesiPC pc[], int no_pc, char nama[], int paket_jam);
 int checkOutPC(SesiPC pc[], int no_pc);

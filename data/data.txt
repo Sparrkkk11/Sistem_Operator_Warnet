@@ -1,0 +1,25 @@
+# DATA SISTEM OPERATOR WARNET
+# Format header: PENDAPATAN_SELESAI|<nilai>
+# Format PC    : PC|<nomorPC>|<namaPenyewa>|<durasiTotal>|<durasiTerpakai>|<sisaDetik>|<totalBiaya>|<status>|<waktuMulai>|<waktuSelesai>
+# Catatan      : Jika waktuMulai=0 dan waktuSelesai=0 pada PC aktif, waktu akan di-anchor otomatis ke jam sistem saat dimuat.
+PENDAPATAN_SELESAI|10000
+PC|1|Andi|60|20|2342|5000|1|1796791766|1796795366
+PC|2|Fathur|360|0|21570|30000|1|1796792994|1796814594
+PC|3|-|0|0|0|0|0|0|0
+PC|4|-|0|0|0|0|0|0|0
+PC|5|Citra|180|80|5942|15000|1|1796788166|1796798966
+PC|6|-|0|0|0|0|0|0|0
+PC|7|-|0|0|0|0|0|0|0
+PC|8|Dimas|240|55|11042|20000|1|1796789666|1796804066
+PC|9|-|0|0|0|0|0|0|0
+PC|10|-|0|0|0|0|0|0|0
+PC|11|-|0|0|0|0|0|0|0
+PC|12|Eka|240|100|8342|20000|1|1796786966|1796801366
+PC|13|-|0|0|0|0|0|0|0
+PC|14|-|0|0|0|0|0|0|0
+PC|15|-|0|0|0|0|0|0|0
+PC|16|-|0|0|0|0|0|0|0
+PC|17|-|0|0|0|0|0|0|0
+PC|18|-|0|0|0|0|0|0|0
+PC|19|-|0|0|0|0|0|0|0
+PC|20|-|0|0|0|0|0|0|0

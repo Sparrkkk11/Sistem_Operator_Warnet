@@ -18,7 +18,7 @@ int main(){
     while (programAktif) 
     {
         sinkronisasiWaktuRealtime(daftarPC, MAX_PC);
-        
+
         if (simulasiMenit > 0) {
             updateSiklusWaktu(daftarPC, MAX_PC, simulasiMenit);
             simulasiMenit = 0;
@@ -125,6 +125,7 @@ int main(){
             break;
 
             case 0:
+            simpanDataKeFile(daftarPC, MAX_PC);
             programAktif = 0;
             break;
         }
