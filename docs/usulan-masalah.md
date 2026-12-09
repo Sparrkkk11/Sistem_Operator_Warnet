@@ -4,6 +4,7 @@
 
 * **Pengguna Utama:** Operator Warnet.
 * **Konteks Operasional** Warnet dengan sistem operator manual.
+* **Bukti Pengamatan (Empathize):** Dari pengamatan saat berada di warnet yang masih memakai sistem operator manual, operator harus bolak-balik memantau bilik PC secara langsung dan mengatur durasi main tiap pelanggan menggunakan timer fisik secara terpisah. Saat warnet mulai ramai, cara ini cukup merepotkan karena operator sulit melihat unit PC mana yang waktunya paling cepat habis dan harus mengecek ulang satu per satu ketika ada pelanggan yang ingin menambah waktu.
 
 ## 2. Rumusan Masalah
 

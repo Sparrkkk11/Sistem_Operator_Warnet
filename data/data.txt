@@ -2,19 +2,19 @@
 # Format header: PENDAPATAN_SELESAI|<nilai>
 # Format PC    : PC|<nomorPC>|<namaPenyewa>|<durasiTotal>|<durasiTerpakai>|<sisaDetik>|<totalBiaya>|<status>|<waktuMulai>|<waktuSelesai>
 # Catatan      : Jika waktuMulai=0 dan waktuSelesai=0 pada PC aktif, waktu akan di-anchor otomatis ke jam sistem saat dimuat.
-PENDAPATAN_SELESAI|90000
+PENDAPATAN_SELESAI|115000
 PC|1|-|0|0|0|0|0|0|0
-PC|2|Fathur|180|147|1934|15000|1|1796812570|1796823370
+PC|2|Fathur|300|177|7344|25000|1|1796811970|1796829970
 PC|3|-|0|0|0|0|0|0|0
 PC|4|-|0|0|0|0|0|0|0
 PC|5|-|0|0|0|0|0|0|0
-PC|6|Sebas|360|269|5430|30000|1|1796805266|1796826866
+PC|6|Sebas|360|299|3640|30000|1|1796804666|1796826266
 PC|7|-|0|0|0|0|0|0|0
-PC|8|Dimas|660|630|1788|55000|1|1796783624|1796823224
+PC|8|Dimas|720|660|3598|60000|1|1796783024|1796826224
 PC|9|-|0|0|0|0|0|0|0
 PC|10|-|0|0|0|0|0|0|0
 PC|11|-|0|0|0|0|0|0|0
-PC|12|Eka|600|600|0|50000|3|1796780366|1796816366
+PC|12|Eka|660|616|2607|55000|1|1796785633|1796825233
 PC|13|-|0|0|0|0|0|0|0
 PC|14|-|0|0|0|0|0|0|0
 PC|15|-|0|0|0|0|0|0|0

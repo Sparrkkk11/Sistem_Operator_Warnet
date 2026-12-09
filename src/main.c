@@ -86,9 +86,9 @@ int main(void) {
                 char namaLama[50];
                 strncpy(namaLama, daftarPC[no - 1].namaPenyewa, sizeof(namaLama) - 1);
                 namaLama[sizeof(namaLama) - 1] = '\0';
+                int totalTagihan = daftarPC[no - 1].totalBiaya;
 
                 if (checkOutPC(daftarPC, no)) {
-                    int totalTagihan = daftarPC[no - 1].totalBiaya;
                     snprintf(msg, sizeof(msg), "PC%02d (%s) berhasil Check-out. Total tagihan: Rp %d.",
                              no, namaLama, totalTagihan);
                     setPesanStatus(&uiCtx, msg, 0, 5);

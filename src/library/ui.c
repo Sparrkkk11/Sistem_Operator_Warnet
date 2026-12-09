@@ -683,7 +683,7 @@ static int bacaBarisRealtime(UIContext *ctx, const char *prompt, char *out_buf, 
                 continue;
             }
 
-            if (ch == 27 && !izinkan_batal) {
+            if (ch == 27 && izinkan_batal) {
                 out_buf[0] = '\0';
                 return 0;
             }
@@ -758,7 +758,7 @@ int bacaInputAngka(UIContext *ctx, const char *prompt, int min, int max, int izi
 
         if (valid) {
             long nilai = strtol(start, NULL, 10);
-            if (nilai >= min && nilai < max) {
+            if (nilai >= min && nilai <= max) {
                 return (int)nilai;
             }
         }
